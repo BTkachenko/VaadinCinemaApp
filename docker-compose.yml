@@ -1,0 +1,48 @@
+version: '3.8'
+
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: multikino-mysql
+    environment:
+      MYSQL_DATABASE: multikino_db
+      MYSQL_USER: multikino_user
+      MYSQL_PASSWORD: SecurePass123
+      MYSQL_ROOT_PASSWORD: rootpass
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      timeout: 20s
+      retries: 10
+
+  multikino:
+    build: .
+    container_name: multikino-app
+    ports:
+      - "8080:8080"
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      - SPRING_PROFILES_ACTIVE=production
+      - SPRING_DATASOURCE_URL=jdbc:mysql://mysql:3306/multikino_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Europe/Warsaw
+      - SPRING_DATASOURCE_USERNAME=multikino_user
+      - SPRING_DATASOURCE_PASSWORD=SecurePass123
+      - SPRING_JPA_HIBERNATE_DDL_AUTO=update
+      - VAADIN_DEVELOPMENT_MODE=false
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8080/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
+volumes:
+  mysql_data:
+    driver: local
